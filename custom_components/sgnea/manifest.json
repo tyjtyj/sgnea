@@ -1,11 +1,15 @@
 {
-  "domain": "sgnea",
-  "name": "SGNEA NowCast",
-  "documentation": "https://github.com/tyjtyj/sgnea",
-  "issue_tracker": "https://github.com/tyjtyj/sgnea/issues",
+  "codeowners": [
+    "@tyjtyj"
+  ],
+  "config_flow": true,
   "dependencies": [],
-  "codeowners": ["@tyjtyj"],
-  "requirements": [],
+  "documentation": "https://github.com/tyjtyj/sgnea",
+  "domain": "sgnea",
   "homeassistant": "2023.1.0",
-  "version": "0.2.0"
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/tyjtyj/sgnea/issues",
+  "name": "SGNEA NowCast",
+  "requirements": [],
+  "version": "0.3.0"
 }

@@ -1,76 +1,41 @@
-
-
 # SGNEA home-assistant
 
+Home Assistant custom component for the Singapore 2-hour nowcast, using the
+official data.gov.sg real-time API (no API key needed).
 
-Home Assistant Custom Component to get now cast from Singapore National Enviroment Agency (SG NEA)
+## Installation
 
-Data from 2 hour forcast
+Add `https://github.com/tyjtyj/sgnea` as a HACS custom repository, install
+sgnea, and restart Home Assistant.
 
-Installation:
-Add "https://github.com/tyjtyj/sgnea" to hacs repository and find sgnea to install.
+## Setup (web UI)
 
+Settings → Devices & services → Add integration → **SGNEA NowCast**, then pick
+your location from the dropdown (47 areas). Add it again for another location.
 
-Home assistant
-configuration.yaml file
+The sensor state is the 2-hour forecast text, with `24H Forecast`,
+`Temperature High` and `Temperature Low` attributes.
 
-```
+> Migrating from YAML? Add the integration in the UI first, then remove the
+> YAML `sensor: - platform: sgnea` block and restart, otherwise you will get
+> a duplicate sensor.
+
+## Legacy YAML setup
+
+Still supported:
+
+```yaml
 sensor:
   - platform: sgnea
     name: 'SGNEA NowCast'
-    area: 'YOURLOCATION'
+    area: 'Jurong West'
 ```
 
-
-Location List:
-- Replace YOURLOCATION with the locations below. 
-
-```
-Ang Mo Kio
-Bedok
-Bishan
-Boon Lay
-Bukit Batok
-Bukit Merah
-Bukit Panjang
-Bukit Timah
-Central Water Catchment
-Changi
-Choa Chu Kang
-Clementi
-City
-Geylang
-Hougang
-Jalan Bahar
-Jurong East
-Jurong Island
-Jurong West
-Kallang
-Lim Chu Kang
-Mandai
-Marine Parade
-Novena
-Pasir Ris
-Paya Lebar
-Pioneer
-Pulau Tekong
-Pulau Ubin
-Punggol
-Queenstown
-Seletar
-Sembawang
-Sengkang
-Sentosa
-Serangoon
-Southern Islands
-Sungei Kadut
-Tampines
-Tanglin
-Tengah
-Toa Payoh
-Tuas
-Western Islands
-Western Water Catchment
-Woodlands
-Yishun
-```
+Location list: Ang Mo Kio, Bedok, Bishan, Boon Lay, Bukit Batok, Bukit Merah,
+Bukit Panjang, Bukit Timah, Central Water Catchment, Changi, Choa Chu Kang,
+City, Clementi, Geylang, Hougang, Jalan Bahar, Jurong East, Jurong Island,
+Jurong West, Kallang, Lim Chu Kang, Mandai, Marine Parade, Novena, Pasir Ris,
+Paya Lebar, Pioneer, Pulau Tekong, Pulau Ubin, Punggol, Queenstown, Seletar,
+Sembawang, Sengkang, Sentosa, Serangoon, Southern Islands, Sungei Kadut,
+Tampines, Tanglin, Tengah, Toa Payoh, Tuas, Western Islands,
+Western Water Catchment, Woodlands, Yishun.

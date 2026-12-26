@@ -1,0 +1,17 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "This location is already configured."
+    },
+    "step": {
+      "user": {
+        "data": {
+          "area": "Location",
+          "name": "Name"
+        },
+        "description": "Pick your location for the 2-hour nowcast.",
+        "title": "SGNEA NowCast"
+      }
+    }
+  }
+}
