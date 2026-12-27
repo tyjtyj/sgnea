@@ -147,9 +147,16 @@ def _parse_weather_gov_24h(html):
     parser.feed(html)
     forecast = None
     for index, chunk in enumerate(parser.chunks):
-        if chunk.lower() == "24-hour forecast" and index + 1 < len(parser.chunks):
-            forecast = parser.chunks[index + 1]
-            break
+        if chunk.lower() == "24-hour forecast":
+            # The forecast sentence follows the heading, but short label
+            # chunks (e.g. "Forecast") may sit between them; take the
+            # first sentence-length chunk after the heading.
+            for candidate in parser.chunks[index + 1 : index + 6]:
+                if len(candidate) > 30:
+                    forecast = candidate
+                    break
+            if forecast:
+                break
     temps = re.findall(r"(\d+)\s*°C", " ".join(parser.chunks))
     if not forecast or len(temps) < 2:
         raise ValueError("no 24-hour forecast found on weather.gov.sg page")
