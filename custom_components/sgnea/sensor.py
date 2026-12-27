@@ -1,6 +1,14 @@
-"""SG NEA 2-hour nowcast sensor, using the official data.gov.sg API."""
-from datetime import timedelta
+"""SG NEA 2-hour nowcast sensor.
+
+Primary source: scrape the weather.gov.sg 2-hr nowcast page.
+Fallback: the official data.gov.sg real-time API, which also provides
+the 24-hour forecast attributes.
+"""
+from datetime import datetime, timedelta
+from html.parser import HTMLParser
 import logging
+import re
+from zoneinfo import ZoneInfo
 
 import requests
 import voluptuous as vol
@@ -10,13 +18,27 @@ from homeassistant.const import CONF_NAME
 import homeassistant.helpers.config_validation as cv
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_AREA, DEFAULT_NAME, FORECAST_24H_URL, NOWCAST_URL
+from .const import (
+    CONF_AREA,
+    DEFAULT_NAME,
+    FORECAST_24H_URL,
+    NOWCAST_URL,
+    WEATHER_GOV_URL,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 SCAN_INTERVAL = timedelta(minutes=5)
 PARALLEL_UPDATES = 1
 TIMEOUT = 10
+SGT = ZoneInfo("Asia/Singapore")
+HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/120.0 Safari/537.36"
+    )
+}
 
 PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend(
     {
@@ -50,6 +72,68 @@ def _fetch(url):
     response = requests.get(url, timeout=TIMEOUT)
     response.raise_for_status()
     return response.json()["data"]
+
+
+class _NowcastTableParser(HTMLParser):
+    """Collect table rows (list of cell texts) from the nowcast page."""
+
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+        self._row = None
+        self._cell = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self._row = []
+        elif tag in ("td", "th") and self._row is not None:
+            self._cell = []
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self._cell is not None:
+            self._row.append(" ".join("".join(self._cell).split()))
+            self._cell = None
+        elif tag == "tr" and self._row is not None:
+            if self._row:
+                self.rows.append(self._row)
+            self._row = None
+
+    def handle_data(self, data):
+        if self._cell is not None:
+            self._cell.append(data)
+
+
+def _parse_weather_gov(html):
+    """Return ({area_lower: forecast}, valid_until) from the scraped page."""
+    parser = _NowcastTableParser()
+    parser.feed(html)
+    forecasts = {}
+    for row in parser.rows:
+        if len(row) >= 2 and row[0] and row[1] and row[0].lower() != "town":
+            forecasts[row[0].lower()] = row[1].strip().title()
+    if not forecasts:
+        raise ValueError("no nowcast table found on weather.gov.sg page")
+
+    valid_until = None
+    match = re.search(
+        r"(\d{1,2})\.(\d{2})\s*([ap]m)\s+to\s+(\d{1,2})\.(\d{2})\s*([ap]m)",
+        html,
+        re.IGNORECASE,
+    )
+    if match:
+        now = datetime.now(SGT)
+
+        def _at(hour, minute, ampm):
+            hour = int(hour) % 12 + (12 if ampm.lower() == "pm" else 0)
+            return now.replace(
+                hour=hour, minute=int(minute), second=0, microsecond=0
+            )
+
+        start = _at(match.group(1), match.group(2), match.group(3))
+        valid_until = _at(match.group(4), match.group(5), match.group(6))
+        if valid_until <= start:
+            valid_until += timedelta(days=1)
+    return forecasts, valid_until
 
 
 def _icon_for(forecast):
@@ -107,20 +191,53 @@ class NeaNowcastSensor(SensorEntity):
         except (requests.RequestException, KeyError, IndexError, TypeError, ValueError) as err:
             _LOGGER.debug("Unable to update the NEA 24-hour forecast: %r", err)
 
+    def _set_forecast(self, forecast, valid_until, source):
+        self._valid_until = valid_until
+        self._attr_native_value = forecast
+        self._attr_icon = _icon_for(forecast)
+        self._attr_available = True
+        self._attr_extra_state_attributes = {
+            **self._attr_extra_state_attributes,
+            "Source": source,
+        }
+
     def _update_nowcast(self):
+        try:
+            self._update_nowcast_scrape()
+        except (requests.RequestException, ValueError) as err:
+            _LOGGER.debug(
+                "weather.gov.sg scrape failed (%r), falling back to data.gov.sg API",
+                err,
+            )
+            self._update_nowcast_api()
+
+    def _update_nowcast_scrape(self):
+        response = requests.get(WEATHER_GOV_URL, headers=HEADERS, timeout=TIMEOUT)
+        response.raise_for_status()
+        forecasts, valid_until = _parse_weather_gov(response.text)
+        if self._area.lower() not in forecasts:
+            raise ValueError(f"no forecast for area '{self._area}'")
+        if valid_until is None:
+            valid_until = dt_util.utcnow() + timedelta(hours=2)
+        self._set_forecast(
+            forecasts[self._area.lower()], valid_until, "weather.gov.sg"
+        )
+
+    def _update_nowcast_api(self):
         item = _fetch(NOWCAST_URL)["items"][0]
         forecasts = {f["area"].lower(): f["forecast"].strip() for f in item["forecasts"]}
         if self._area.lower() not in forecasts:
             raise ValueError(f"no forecast for area '{self._area}'")
-        forecast = forecasts[self._area.lower()]
-        self._valid_until = dt_util.parse_datetime(item["valid_period"]["end"])
-        self._attr_native_value = forecast
-        self._attr_icon = _icon_for(forecast)
-        self._attr_available = True
+        self._set_forecast(
+            forecasts[self._area.lower()],
+            dt_util.parse_datetime(item["valid_period"]["end"]),
+            "data.gov.sg",
+        )
 
     def _update_24h(self):
         general = _fetch(FORECAST_24H_URL)["records"][0]["general"]
         self._attr_extra_state_attributes = {
+            **self._attr_extra_state_attributes,
             "24H Forecast": general["forecast"]["text"],
             "Temperature High": general["temperature"]["high"],
             "Temperature Low": general["temperature"]["low"],

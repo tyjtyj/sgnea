@@ -1,7 +1,10 @@
 # SGNEA home-assistant
 
-Home Assistant custom component for the Singapore 2-hour nowcast, using the
-official data.gov.sg real-time API (no API key needed).
+Home Assistant custom component for the Singapore 2-hour nowcast. It scrapes
+the weather.gov.sg 2-hr nowcast page first and falls back to the official
+data.gov.sg real-time API (no API key needed) if the scrape fails. The
+`Source` attribute shows which one supplied the current forecast; the 24-hour
+forecast attributes come from data.gov.sg.
 
 ## Installation
 
