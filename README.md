@@ -1,10 +1,24 @@
 # SGNEA home-assistant
 
-Home Assistant custom component for the Singapore 2-hour nowcast. It scrapes
-the weather.gov.sg 2-hr nowcast page first and falls back to the official
-data.gov.sg real-time API (no API key needed) if the scrape fails. The
-`Source` attribute shows which one supplied the current forecast; the 24-hour
-forecast attributes come from data.gov.sg.
+Home Assistant custom component for the Singapore 2-hour nowcast.
+
+## Data source
+
+The primary source is the official [weather.gov.sg](https://www.weather.gov.sg)
+2-hr nowcast and 24-hr forecast pages, which are scraped directly. The
+[data.gov.sg](https://data.gov.sg) real-time API is retained solely as a
+fallback, used only when the weather.gov.sg pages cannot be retrieved or
+parsed.
+
+This ordering is deliberate. In practice, the data.gov.sg nowcast has
+repeatedly lagged behind the official weather.gov.sg publication, and its
+data has at times been stale or unavailable. It is therefore not suitable as
+the primary source for a time-sensitive nowcast, but it remains a useful
+safety net so the sensor keeps reporting instead of going unavailable.
+
+The `Source` and `24H Source` attributes show which source supplied the
+current forecast and the 24-hour attributes respectively. No API key is
+needed for either source.
 
 ## Installation
 
@@ -19,20 +33,9 @@ your location from the dropdown (47 areas). Add it again for another location.
 The sensor state is the 2-hour forecast text, with `24H Forecast`,
 `Temperature High` and `Temperature Low` attributes.
 
-> Migrating from YAML? Add the integration in the UI first, then remove the
-> YAML `sensor: - platform: sgnea` block and restart, otherwise you will get
-> a duplicate sensor.
-
-## Legacy YAML setup
-
-Still supported:
-
-```yaml
-sensor:
-  - platform: sgnea
-    name: 'SGNEA NowCast'
-    area: 'Jurong West'
-```
+> **Breaking change:** legacy YAML setup (`sensor: - platform: sgnea`) is no
+> longer supported. Remove the YAML block, add the integration via the web UI
+> above, and restart Home Assistant.
 
 Location list: Ang Mo Kio, Bedok, Bishan, Boon Lay, Bukit Batok, Bukit Merah,
 Bukit Panjang, Bukit Timah, Central Water Catchment, Changi, Choa Chu Kang,

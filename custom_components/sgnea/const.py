@@ -5,6 +5,7 @@ CONF_AREA = "area"
 DEFAULT_NAME = "SGNEA NowCast"
 
 WEATHER_GOV_URL = "https://www.weather.gov.sg/weather-forecast-2hrnowcast-2/"
+WEATHER_GOV_24H_URL = "https://www.weather.gov.sg/weather-forecast-24hrforecast/"
 
 BASE_URL = "https://api-open.data.gov.sg/v2/real-time/api/"
 NOWCAST_URL = BASE_URL + "two-hr-forecast"

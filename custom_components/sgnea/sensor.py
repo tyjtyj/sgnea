@@ -1,8 +1,10 @@
 """SG NEA 2-hour nowcast sensor.
 
-Primary source: scrape the weather.gov.sg 2-hr nowcast page.
-Fallback: the official data.gov.sg real-time API, which also provides
-the 24-hour forecast attributes.
+Primary source: scrape the weather.gov.sg 2-hr nowcast and 24-hr
+forecast pages. The data.gov.sg real-time API is retained solely as a
+fallback: its nowcast has repeatedly lagged behind the official
+weather.gov.sg publication and has at times been stale or unavailable,
+so it is not suitable as the primary source.
 """
 from datetime import datetime, timedelta
 from html.parser import HTMLParser
@@ -11,11 +13,9 @@ import re
 from zoneinfo import ZoneInfo
 
 import requests
-import voluptuous as vol
 
-from homeassistant.components.sensor import PLATFORM_SCHEMA, SensorEntity
+from homeassistant.components.sensor import SensorEntity
 from homeassistant.const import CONF_NAME
-import homeassistant.helpers.config_validation as cv
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -23,6 +23,7 @@ from .const import (
     DEFAULT_NAME,
     FORECAST_24H_URL,
     NOWCAST_URL,
+    WEATHER_GOV_24H_URL,
     WEATHER_GOV_URL,
 )
 
@@ -40,17 +41,8 @@ HEADERS = {
     )
 }
 
-PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend(
-    {
-        vol.Required(CONF_AREA): cv.string,
-        vol.Optional(CONF_NAME, default=DEFAULT_NAME): cv.string,
-    }
-)
 
 
-def setup_platform(hass, config, add_entities, discovery_info=None):
-    """Set up the nowcast sensor from YAML (legacy)."""
-    add_entities([NeaNowcastSensor(config[CONF_NAME], config[CONF_AREA])], True)
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -134,6 +126,37 @@ def _parse_weather_gov(html):
         if valid_until <= start:
             valid_until += timedelta(days=1)
     return forecasts, valid_until
+
+
+class _TextParser(HTMLParser):
+    """Collect visible text chunks from a page."""
+
+    def __init__(self):
+        super().__init__()
+        self.chunks = []
+
+    def handle_data(self, data):
+        text = " ".join(data.split())
+        if text:
+            self.chunks.append(text)
+
+
+def _parse_weather_gov_24h(html):
+    """Return (forecast_text, temp_high, temp_low) from the 24-hr page."""
+    parser = _TextParser()
+    parser.feed(html)
+    forecast = None
+    for index, chunk in enumerate(parser.chunks):
+        if chunk.lower() == "24-hour forecast" and index + 1 < len(parser.chunks):
+            forecast = parser.chunks[index + 1]
+            break
+    temps = re.findall(r"(\d+)\s*°C", " ".join(parser.chunks))
+    if not forecast or len(temps) < 2:
+        raise ValueError("no 24-hour forecast found on weather.gov.sg page")
+    high, low = int(temps[0]), int(temps[1])
+    if high < low:
+        raise ValueError(f"implausible temperatures high={high} low={low}")
+    return forecast, high, low
 
 
 def _icon_for(forecast):
@@ -235,10 +258,38 @@ class NeaNowcastSensor(SensorEntity):
         )
 
     def _update_24h(self):
-        general = _fetch(FORECAST_24H_URL)["records"][0]["general"]
+        try:
+            self._update_24h_scrape()
+        except (requests.RequestException, ValueError) as err:
+            _LOGGER.debug(
+                "weather.gov.sg 24h scrape failed (%r), "
+                "falling back to data.gov.sg API",
+                err,
+            )
+            self._update_24h_api()
+
+    def _set_24h(self, forecast, high, low, source):
         self._attr_extra_state_attributes = {
             **self._attr_extra_state_attributes,
-            "24H Forecast": general["forecast"]["text"],
-            "Temperature High": general["temperature"]["high"],
-            "Temperature Low": general["temperature"]["low"],
+            "24H Forecast": forecast,
+            "Temperature High": high,
+            "Temperature Low": low,
+            "24H Source": source,
         }
+
+    def _update_24h_scrape(self):
+        response = requests.get(
+            WEATHER_GOV_24H_URL, headers=HEADERS, timeout=TIMEOUT
+        )
+        response.raise_for_status()
+        forecast, high, low = _parse_weather_gov_24h(response.text)
+        self._set_24h(forecast, high, low, "weather.gov.sg")
+
+    def _update_24h_api(self):
+        general = _fetch(FORECAST_24H_URL)["records"][0]["general"]
+        self._set_24h(
+            general["forecast"]["text"],
+            general["temperature"]["high"],
+            general["temperature"]["low"],
+            "data.gov.sg",
+        )
